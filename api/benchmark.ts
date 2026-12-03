@@ -1,1 +1,1 @@
-export { default } from '../server/vercelApp'
+export { default } from '../server/vercelApp.bundle.mjs'
