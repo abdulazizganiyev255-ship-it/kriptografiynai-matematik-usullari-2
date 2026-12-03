@@ -34,7 +34,7 @@ export class BoundedWorkerPool {
   private active = 0
   private readonly maxConcurrent: number
 
-  constructor(maxConcurrent = 2) {
+  constructor(maxConcurrent = 2, private readonly workerFile?: string) {
     this.maxConcurrent = Math.max(1, maxConcurrent)
   }
 
@@ -67,7 +67,7 @@ export class BoundedWorkerPool {
           process.exit(1);
         });
       `
-      const worker = new Worker(bootstrap, { eval: true })
+      const worker = this.workerFile ? new Worker(this.workerFile) : new Worker(bootstrap, { eval: true })
 
       const cleanup = () => {
         if (timer) clearTimeout(timer)
