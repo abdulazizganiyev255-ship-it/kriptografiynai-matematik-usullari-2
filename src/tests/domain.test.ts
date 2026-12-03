@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildBenchmarkCsv,
+  buildBenchmarkTrialsCsv,
   buildConcreteSubstitution,
+  extractMillerRabinResidueChain,
   formatErrorBoundDisplay,
   formatTheoreticalBound,
   formatTime,
@@ -188,7 +190,41 @@ describe('formatting, verdicts, and exports', () => {
     expect(fermatSub.resultLabel).toBe('Modul bo‘yicha qoldiq')
   })
 
-  it('builds valid CSV with all statistical columns', () => {
+  it('extracts Miller-Rabin squaring residue sequence accurately with step indices', () => {
+    const chain = extractMillerRabinResidueChain(
+      [
+        {
+          title: 'Dastlabki qoldiq',
+          formula: 'x_0 = a^d \\bmod n',
+          value: 'x0 = 23',
+          explanation: 'start',
+          status: 'info',
+        },
+        {
+          title: 'Kvadratlash: 1-qadam',
+          formula: 'x_1 = x_0^2 \\bmod n',
+          value: '23² mod 561 = 529',
+          explanation: 'step 1',
+          status: 'info',
+        },
+        {
+          title: 'Kvadratlash: 2-qadam',
+          formula: 'x_2 = x_1^2 \\bmod n',
+          value: '529² mod 561 = 463',
+          explanation: 'step 2',
+          status: 'info',
+        },
+      ],
+      '561',
+    )
+    expect(chain).toEqual([
+      { label: 'x₀', residue: '23', stepIndex: 0, status: 'info', relation: 'other' },
+      { label: 'x1', residue: '529', stepIndex: 1, status: 'info', relation: 'other' },
+      { label: 'x2', residue: '463', stepIndex: 2, status: 'info', relation: 'other' },
+    ])
+  })
+
+  it('builds valid aggregate and raw trial CSV files', () => {
     const csv = buildBenchmarkCsv([
       {
         Bit_Length: 64,
@@ -211,5 +247,23 @@ describe('formatting, verdicts, and exports', () => {
     ])
     expect(csv).toContain('Bit_Length,Candidate_Type,Algorithm')
     expect(csv).toContain('"64","Tub nomzod","Miller-Rabin"')
+
+    const trialsCsv = buildBenchmarkTrialsCsv([
+      {
+        bit_length: 64,
+        candidate_type: 'Tub nomzod',
+        algorithm: 'Miller-Rabin',
+        trial_index: 1,
+        elapsed_ms: 0.105,
+        rounds_requested: 10,
+        rounds_run: 10,
+        verdict: 'Probably Prime',
+        error_bound: '<= (1/4)^10',
+        pre_filtered: false,
+      },
+    ])
+    expect(trialsCsv).toContain('bit_length,candidate_type,algorithm,trial_index,elapsed_ms')
+    expect(trialsCsv).toContain('"64","Tub nomzod","Miller-Rabin","1","0.105"')
+    expect(buildBenchmarkTrialsCsv([])).toBe('')
   })
 })

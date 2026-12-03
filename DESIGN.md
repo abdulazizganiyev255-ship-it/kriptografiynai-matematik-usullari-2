@@ -1,4 +1,4 @@
-# PrimeGuard v3 — Design System (Mathematical Observatory)
+# PrimeGuard v3.3 — Design System (Mathematical Observatory)
 
 ## 1. Visual Direction
 PrimeGuard v3 adopts a **Mathematical Observatory** aesthetic: calm, high-contrast scientific instrumentation paired with interactive educational inspection.
@@ -15,17 +15,15 @@ PrimeGuard v3 adopts a **Mathematical Observatory** aesthetic: calm, high-contra
   - Mathematical formulas rendered natively with KaTeX.
 
 ## 2. Information Architecture
-Exactly two primary navigation destinations:
+Exactly two primary navigation destinations (accessible on mobile via focus-trapped drawer with `inert` background isolation, `Escape` close, and focus restoration):
 1. **Sonni tublikka tekshirish** (`PrimalityPage`):
-   - Input Workbench (large-integer textarea, clear/copy/paste, live digit/bit metrics, round stepper `1–64`, non-auto-submitting presets)
+   - Input Workbench (starts cleanly empty `""`, live digit/bit metrics, round stepper `1–64`, non-auto-submitting presets, stale-result warning when edited inputs differ from immutable snapshot)
    - Dominant Final Verdict Banner + JSON export
-   - Aligned Three-Algorithm Comparison Matrix
-   - Mathematical Round Explorer (saved `RoundLog` + `/api/trace` step verification + explicit educational demo state when prefiltered)
-   - Single-Run Timing Bar Chart
-   - Theoretical Error-Bound Explorer (`k = 1..64` slider + logarithmic chart for `2^-k` and `4^-k`)
-   - Collapsible Carmichael & Korselt Experiment (`561 = 3 × 11 × 17` randomized test + fixed-base `a = 2` vs `a = 5` demonstration)
+   - Contextual Result-Detail Views (`Matematik asos`, `Algoritmlar`, `Nazariy ehtimollik`):
+     - **Matematik asos**: Round Explorer with separated `Amaliy raund` vs `O‘quv rejimi`, exact small-prime prefilter mathematical evidence, and interactive Miller–Rabin squaring residue sequence (`x₀ →² x₁ →² …`)
+     - **Algoritmlar**: Aligned Three-Algorithm Comparison Matrix (including `prefilter_factor` / `prefilter_detail`) + Single-Run Timing Bar Chart
+     - **Nazariy ehtimollik**: Theoretical Error-Bound Explorer (`k = 1..64`) + Collapsible Carmichael & Korselt Experiment (`561 = 3 × 11 × 17`)
 2. **Algoritmlarni taqqoslash** (`BenchmarkPage`):
-   - Equivalent prime & semiprime candidates across `64, 128, 256, 512` bits
-   - Clamped inherited round counts (`5–64`), repetitions (`3–12`, default `10`)
-   - Grouped Bar Chart and Discrete Linear Line Chart (no spline interpolation between discrete bit lengths)
-   - Full Statistical Table + CSV export
+   - Equivalent prime & semiprime candidates across `64, 128, 256, 512` bits executed inside bounded worker threads
+   - Grouped Bar Chart and Discrete Linear Line Chart
+   - Full Statistical Table, reproducible candidate & individual trial records (`candidates`, `trials_log`), plus Summary CSV, Raw Trials CSV, and Full JSON Report exports

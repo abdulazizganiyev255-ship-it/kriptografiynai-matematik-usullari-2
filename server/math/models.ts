@@ -20,5 +20,7 @@ export interface PrimalityResult {
   error_bound: string
   elapsed_ms: number
   pre_filtered: boolean
+  prefilter_detail?: string
+  prefilter_factor?: string | null
   logs: RoundLog[]
 }

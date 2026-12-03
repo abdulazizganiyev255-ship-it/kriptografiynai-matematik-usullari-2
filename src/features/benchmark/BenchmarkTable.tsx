@@ -1,15 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download } from 'lucide-react'
-import type { BenchmarkRow } from '../../domain/contracts'
-import { ALGO_LABELS, buildBenchmarkCsv, formatTime } from '../../domain/mathFormat'
+import { Check, Download, FileJson } from 'lucide-react'
+import type { BenchmarkResponse } from '../../domain/contracts'
+import {
+  ALGO_LABELS,
+  buildBenchmarkCsv,
+  buildBenchmarkTrialsCsv,
+  formatTime,
+  smallNumber,
+} from '../../domain/mathFormat'
 
 interface BenchmarkTableProps {
-  rows: BenchmarkRow[]
+  report: BenchmarkResponse
 }
 
-export function BenchmarkTable({ rows }: BenchmarkTableProps) {
+type ExportKind = 'summary_csv' | 'trials_csv' | 'json' | null
+
+function triggerDownload(filename: string, content: string | BlobPart[], mimeType: string) {
+  const blob = new Blob(Array.isArray(content) ? content : [content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function BenchmarkTable({ report }: BenchmarkTableProps) {
+  const { rows, candidates, trials_log: trialsLog, config } = report
   const [exportError, setExportError] = useState('')
-  const [exported, setExported] = useState(false)
+  const [exportedKind, setExportedKind] = useState<ExportKind>(null)
   const exportTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -18,24 +39,50 @@ export function BenchmarkTable({ rows }: BenchmarkTableProps) {
     }
   }, [])
 
-  function downloadCsv() {
+  function markExported(kind: ExportKind) {
+    setExportedKind(kind)
+    if (exportTimerRef.current) window.clearTimeout(exportTimerRef.current)
+    exportTimerRef.current = window.setTimeout(() => setExportedKind(null), 2000)
+  }
+
+  function downloadSummaryCsv() {
     setExportError('')
     try {
       const csv = buildBenchmarkCsv(rows)
-      const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'primeguard_benchmark.csv'
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
-      setExported(true)
-      if (exportTimerRef.current) window.clearTimeout(exportTimerRef.current)
-      exportTimerRef.current = window.setTimeout(() => setExported(false), 2000)
+      triggerDownload('primeguard_benchmark.csv', ['\ufeff', csv], 'text/csv;charset=utf-8')
+      markExported('summary_csv')
     } catch {
-      setExportError('CSV faylini yaratishda xatolik yuz berdi.')
+      setExportError('Umumiy CSV faylini yaratishda xatolik yuz berdi.')
+    }
+  }
+
+  function downloadTrialsCsv() {
+    setExportError('')
+    try {
+      const csv = buildBenchmarkTrialsCsv(trialsLog)
+      triggerDownload(
+        'primeguard_benchmark_trials.csv',
+        ['\ufeff', csv],
+        'text/csv;charset=utf-8',
+      )
+      markExported('trials_csv')
+    } catch {
+      setExportError('Xom o‘lchovlar CSV faylini yaratishda xatolik yuz berdi.')
+    }
+  }
+
+  function downloadFullJson() {
+    setExportError('')
+    try {
+      const json = JSON.stringify(report, null, 2)
+      triggerDownload(
+        'primeguard_benchmark_report.json',
+        json,
+        'application/json;charset=utf-8',
+      )
+      markExported('json')
+    } catch {
+      setExportError('Ilmiy JSON hisobotini yaratishda xatolik yuz berdi.')
     }
   }
 
@@ -50,14 +97,47 @@ export function BenchmarkTable({ rows }: BenchmarkTableProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          className={`btn-secondary ${exported ? 'is-confirmed' : ''}`}
-          onClick={downloadCsv}
-        >
-          {exported ? <Check size={15} aria-hidden="true" /> : <Download size={15} aria-hidden="true" />}
-          {exported ? 'CSV yuklandi' : 'CSV yuklash'}
-        </button>
+        <div className="export-actions-group">
+          <button
+            type="button"
+            className={`btn-secondary ${exportedKind === 'summary_csv' ? 'is-confirmed' : ''}`}
+            onClick={downloadSummaryCsv}
+          >
+            {exportedKind === 'summary_csv' ? (
+              <Check size={15} aria-hidden="true" />
+            ) : (
+              <Download size={15} aria-hidden="true" />
+            )}
+            {exportedKind === 'summary_csv' ? 'Umumiy CSV yuklandi' : 'Umumiy CSV'}
+          </button>
+
+          <button
+            type="button"
+            className={`btn-secondary ${exportedKind === 'trials_csv' ? 'is-confirmed' : ''}`}
+            onClick={downloadTrialsCsv}
+            disabled={trialsLog.length === 0}
+          >
+            {exportedKind === 'trials_csv' ? (
+              <Check size={15} aria-hidden="true" />
+            ) : (
+              <Download size={15} aria-hidden="true" />
+            )}
+            {exportedKind === 'trials_csv' ? 'Xom CSV yuklandi' : 'Xom o‘lchovlar CSV'}
+          </button>
+
+          <button
+            type="button"
+            className={`btn-secondary ${exportedKind === 'json' ? 'is-confirmed' : ''}`}
+            onClick={downloadFullJson}
+          >
+            {exportedKind === 'json' ? (
+              <Check size={15} aria-hidden="true" />
+            ) : (
+              <FileJson size={15} aria-hidden="true" />
+            )}
+            {exportedKind === 'json' ? 'JSON yuklandi' : 'Ilmiy hisobot JSON'}
+          </button>
+        </div>
       </div>
 
       {exportError && (
@@ -112,6 +192,46 @@ export function BenchmarkTable({ rows }: BenchmarkTableProps) {
           </tbody>
         </table>
       </div>
+
+      <details className="evidence-disclosure">
+        <summary>
+          Tajriba dalillari: {candidates.length} ta tekshirilgan nomzod va {trialsLog.length} ta
+          xom o‘lchov qaydi
+        </summary>
+        <div className="evidence-disclosure-body">
+          <p className="chart-caption" style={{ marginTop: 0, marginBottom: 10 }}>
+            Konfiguratsiya: {config.bit_sizes.join(', ')} bit · k = {config.k} raund ·{' '}
+            {config.trials} takrorlash · muhit: {config.runtime ?? 'nodejs-bigint'}
+            {config.timestamp_iso ? ` · ${config.timestamp_iso}` : ''}
+          </p>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Bit guruhi</th>
+                  <th>Nomzod turi</th>
+                  <th>Haqiqiy bit / raqam</th>
+                  <th>Tekshirilgan son qiymati</th>
+                </tr>
+              </thead>
+              <tbody>
+                {candidates.map((cand, idx) => (
+                  <tr key={`${cand.bit_length}-${cand.candidate_type}-${idx}`}>
+                    <td className="mono tabular">{cand.bit_length}</td>
+                    <td>{cand.candidate_type}</td>
+                    <td className="mono tabular">
+                      {cand.bit_length_actual} bit / {cand.digit_length} raqam
+                    </td>
+                    <td className="mono" title={cand.value}>
+                      {smallNumber(cand.value, 18)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
 
       <p className="chart-caption">
         Nomzod generatsiyasi va dastlabki qizdirish (warm-up) o‘lchovga kiritilmaydi. Kuzatilgan

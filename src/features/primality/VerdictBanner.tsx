@@ -15,6 +15,7 @@ import { smallNumber, verdictTitle } from '../../domain/mathFormat'
 
 interface VerdictBannerProps {
   result: CheckResponse
+  staleNotice?: boolean
   onNewCheck: () => void
   onOpenBenchmark: () => void
   onScrollToExplorer: () => void
@@ -22,6 +23,7 @@ interface VerdictBannerProps {
 
 export function VerdictBanner({
   result,
+  staleNotice = false,
   onNewCheck,
   onOpenBenchmark,
   onScrollToExplorer,
@@ -98,7 +100,10 @@ export function VerdictBanner({
             <Icon size={24} />
           </div>
           <div>
-            <div className="verdict-heading-label">Yakuniy xulosa · {evidenceLabel}</div>
+            <div className="verdict-heading-label">
+              {staleNotice ? 'Oldingi hisoblangan natija · ' : 'Yakuniy xulosa · '}
+              {evidenceLabel}
+            </div>
             <h2 className="verdict-title">{verdictTitle(result.verdict)}</h2>
             <p className="verdict-explanation">{result.explanation}</p>
           </div>

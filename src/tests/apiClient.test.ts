@@ -55,4 +55,112 @@ describe('API client transport and error classification', () => {
       status: 500,
     })
   })
+
+  it('rejects HTTP 200 HTML, malformed JSON, and incompatible payload schemas', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<!doctype html><html><body>Index</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    )
+    await expect(api.check('17', 10)).rejects.toMatchObject({
+      name: 'ApiClientError',
+      kind: 'server',
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('{invalid json', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    await expect(api.health()).rejects.toMatchObject({
+      name: 'ApiClientError',
+      kind: 'server',
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ n: '17', verdict: 'unknown_verdict', algorithms: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    await expect(api.check('17', 10)).rejects.toMatchObject({
+      name: 'ApiClientError',
+      kind: 'server',
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ rows: [], config: { bit_sizes: [64], k: 5, trials: 3 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    await expect(api.benchmark([64], 5, 3)).rejects.toMatchObject({
+      name: 'ApiClientError',
+      kind: 'server',
+    })
+  })
+
+  it('supports educationalTrace requests and propagates AbortError cleanly', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          steps: [
+            {
+              title: 'Tanlangan tasodifiy asos',
+              formula: '2 \\leq a \\leq n - 2',
+              value: 'a = 5',
+              explanation: 'test',
+              status: 'info',
+            },
+          ],
+          matches_log: true,
+          computed_pass: false,
+          truncated: false,
+          educational: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const trace = await api.educationalTrace('561', 'Miller-Rabin', '5')
+    expect(trace.educational).toBe(true)
+    expect(trace.steps).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/trace',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          n: '561',
+          algorithm: 'Miller-Rabin',
+          educational: true,
+          witness_a: '5',
+        }),
+      }),
+    )
+
+    const controller = new AbortController()
+    controller.abort()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new DOMException('The operation was aborted', 'AbortError')),
+    )
+    await expect(api.check('17', 10, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+  })
 })

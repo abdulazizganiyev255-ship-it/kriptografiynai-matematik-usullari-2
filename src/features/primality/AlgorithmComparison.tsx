@@ -56,7 +56,9 @@ export function AlgorithmComparison({ results }: AlgorithmComparisonProps) {
                 : item.pre_filtered
                   ? item.is_prime
                     ? 'Kichik tublar jadvali'
-                    : 'Dastlabki bo‘linishda'
+                    : item.prefilter_factor
+                      ? `Bo‘luvchi: ${item.prefilter_factor}`
+                      : 'Dastlabki bo‘linishda'
                   : 'Topilmadi'
               const earlyStopped = !item.pre_filtered && item.rounds_run < item.rounds_requested && item.rounds_run > 0
               const isOpen = Boolean(expanded[item.algorithm])
@@ -116,7 +118,7 @@ export function AlgorithmComparison({ results }: AlgorithmComparisonProps) {
                     <td>
                       {formatErrorBoundDisplay(item.algorithm, item.pre_filtered, item.error_bound)}
                     </td>
-                    <td className="mono" title={witness?.witness_a}>
+                    <td className="mono" title={witness?.witness_a ?? item.prefilter_detail ?? undefined}>
                       {witnessText}
                     </td>
                     <td>
@@ -146,8 +148,8 @@ export function AlgorithmComparison({ results }: AlgorithmComparisonProps) {
                           </div>
                         ) : (
                           <div>
-                            Dastlabki bo‘linish yoki kichik tublar jadvali orqali natija aniqlandi;
-                            tasodifiy asos tanlanmadi.
+                            {item.prefilter_detail ||
+                              'Dastlabki bo‘linish yoki kichik tublar jadvali orqali natija aniqlandi; tasodifiy asos tanlanmadi.'}
                           </div>
                         )}
                       </td>
@@ -169,7 +171,9 @@ export function AlgorithmComparison({ results }: AlgorithmComparisonProps) {
             : item.pre_filtered
               ? item.is_prime
                 ? 'Kichik tublar jadvali'
-                : 'Dastlabki bo‘linishda'
+                : item.prefilter_factor
+                  ? `Bo‘luvchi: ${item.prefilter_factor}`
+                  : 'Dastlabki bo‘linishda'
               : 'Topilmadi'
           const earlyStopped = !item.pre_filtered && item.rounds_run < item.rounds_requested && item.rounds_run > 0
           const statusTone =

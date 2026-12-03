@@ -1,4 +1,5 @@
-import { BarChart3, ChevronRight, RefreshCw, Search, ShieldCheck, Wifi, WifiOff, X } from 'lucide-react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
+import { BarChart3, RefreshCw, Search, ShieldCheck, Wifi, WifiOff, X } from 'lucide-react'
 import type { PresetCandidate } from '../../domain/contracts'
 
 export type AppPage = 'check' | 'compare'
@@ -19,24 +20,104 @@ interface SidebarProps {
   page: AppPage
   mobileOpen: boolean
   health: ApiHealthState
+  restoreFocusRef?: RefObject<HTMLButtonElement | null>
   onSelectPage: (page: AppPage) => void
-  onSelectPreset: (value: string) => void
   onRetryHealth: () => void
   onCloseMobile: () => void
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  const nodes = container.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )
+  return Array.from(nodes).filter(el => el.offsetParent !== null || el.getClientRects().length > 0)
 }
 
 export function Sidebar({
   page,
   mobileOpen,
   health,
+  restoreFocusRef,
   onSelectPage,
-  onSelectPreset,
   onRetryHealth,
   onCloseMobile,
 }: SidebarProps) {
+  const asideRef = useRef<HTMLElement | null>(null)
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null)
+  const wasMobileOpenRef = useRef(false)
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+    return window.matchMedia('(max-width: 820px)').matches
+  })
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 820px)')
+    const sync = () => setIsMobileViewport(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  const isDrawerHidden = isMobileViewport && !mobileOpen
+
+  useEffect(() => {
+    const aside = asideRef.current
+    if (!aside) return
+    if (isDrawerHidden) {
+      aside.setAttribute('inert', '')
+    } else {
+      aside.removeAttribute('inert')
+    }
+  }, [isDrawerHidden])
+
+  useEffect(() => {
+    if (!isMobileViewport) return
+
+    if (mobileOpen) {
+      wasMobileOpenRef.current = true
+      closeBtnRef.current?.focus()
+
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onCloseMobile()
+          return
+        }
+        if (event.key === 'Tab' && asideRef.current) {
+          const focusables = getFocusableElements(asideRef.current)
+          if (focusables.length === 0) return
+          const first = focusables[0]
+          const last = focusables[focusables.length - 1]
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
+      }
+
+      document.addEventListener('keydown', handleKeyDown)
+      return () => document.removeEventListener('keydown', handleKeyDown)
+    } else if (wasMobileOpenRef.current) {
+      wasMobileOpenRef.current = false
+      restoreFocusRef?.current?.focus()
+    }
+  }, [isMobileViewport, mobileOpen, onCloseMobile, restoreFocusRef])
+
   return (
     <>
-      <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`} aria-label="Yon navigatsiya">
+      <aside
+        id="primary-navigation-drawer"
+        ref={asideRef}
+        className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}
+        aria-label="Yon navigatsiya"
+        aria-hidden={isDrawerHidden ? true : undefined}
+        aria-modal={isMobileViewport && mobileOpen ? true : undefined}
+        role={isMobileViewport && mobileOpen ? 'dialog' : undefined}
+      >
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
             <ShieldCheck size={22} />
@@ -48,6 +129,7 @@ export function Sidebar({
             <small>Tublik laboratoriyasi</small>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             className="mobile-close"
             aria-label="Menyuni yopish"
@@ -79,24 +161,6 @@ export function Sidebar({
             <span>Algoritmlarni taqqoslash</span>
           </button>
         </nav>
-
-        <div className="rail-divider" />
-        <div className="rail-heading">Namuna sonlar</div>
-        <div className="preset-rail">
-          {PRESET_CANDIDATES.map(item => (
-            <button
-              key={item.value}
-              type="button"
-              className="preset-rail-btn"
-              onClick={() => onSelectPreset(item.value)}
-            >
-              <span>
-                {item.label} <span className="preset-val">· {item.note}</span>
-              </span>
-              <ChevronRight size={15} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
 
         <div className="rail-footer">
           <div className="formula-reference">

@@ -121,21 +121,53 @@ export function jacobiSymbol(a: bigint, n: bigint): number {
   return nn === 1n ? result : 0
 }
 
-export function checkSmallPrimes(n: bigint): [boolean | null, string] {
+export interface SmallPrimeInspection {
+  isPrime: boolean | null
+  detail: string
+  factor: bigint | null
+}
+
+export function inspectSmallPrimes(n: bigint): SmallPrimeInspection {
   if (n < 2n) {
-    return [false, `n = ${n} <= 1 bo'lgani sababli tub son emas`]
+    return {
+      isPrime: false,
+      detail: `n = ${n} ≤ 1 bo‘lgani sababli tub son emas.`,
+      factor: null,
+    }
   }
   if (SMALL_PRIMES_SET.has(n)) {
-    return [true, `n = ${n} kichik tub sonlar jadvalida mavjud (aniq tub)`]
-  }
-  const lastPrime = SMALL_PRIMES[SMALL_PRIMES.length - 1]
-  if (n <= lastPrime) {
-    return [false, `n = ${n} <= ${lastPrime} va kichik tub sonlar jadvalida yo'q (murakkab son)`]
+    return {
+      isPrime: true,
+      detail: `n = ${n} dastlabki ${SMALL_PRIMES.length} ta kichik tub sonlar jadvalida mavjud (aniq tub).`,
+      factor: null,
+    }
   }
   for (const p of SMALL_PRIMES) {
     if (n % p === 0n) {
-      return [false, `n = ${n} soni kichik tub son ${p} ga qoldiqsiz bo'linadi (murakkab son)`]
+      const quotient = n / p
+      return {
+        isPrime: false,
+        detail: `${n} soni ${p} tub soniga qoldiqsiz bo‘linadi (${n} = ${p} × ${quotient}).`,
+        factor: p,
+      }
     }
   }
-  return [null, `${SMALL_PRIMES.length} ta kichik tub son bo'yicha tekshiruvdan muvaffaqiyatli o'tdi`]
+  const lastPrime = SMALL_PRIMES[SMALL_PRIMES.length - 1]
+  if (n <= lastPrime) {
+    return {
+      isPrime: false,
+      detail: `n = ${n} ≤ ${lastPrime} bo‘lib, kichik tub sonlar jadvalida uchramadi (murakkab son).`,
+      factor: null,
+    }
+  }
+  return {
+    isPrime: null,
+    detail: `${SMALL_PRIMES.length} ta kichik tub son bo‘yicha bo‘linish tekshiruvidan o‘tdi.`,
+    factor: null,
+  }
+}
+
+export function checkSmallPrimes(n: bigint): [boolean | null, string] {
+  const res = inspectSmallPrimes(n)
+  return [res.isPrime, res.detail]
 }

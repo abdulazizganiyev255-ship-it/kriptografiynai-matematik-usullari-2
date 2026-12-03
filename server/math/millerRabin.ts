@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks'
 import { type PrimalityResult, type RoundLog } from './models'
-import { bitLength, checkSmallPrimes, gcd, modPow } from './numberTheory'
+import { bitLength, gcd, inspectSmallPrimes, modPow } from './numberTheory'
 import { drawWitness, validateInputs } from './witness'
 
 function roundMs(started: number): number {
@@ -18,8 +18,8 @@ export function millerRabinTest(
   const bits = n > 0n ? bitLength(n) : 0
 
   if (!skipPrefilter) {
-    const [isSmall] = checkSmallPrimes(n)
-    if (isSmall === true) {
+    const pre = inspectSmallPrimes(n)
+    if (pre.isPrime === true) {
       return {
         algorithm: 'Miller-Rabin',
         n,
@@ -31,10 +31,12 @@ export function millerRabinTest(
         error_bound: '0',
         elapsed_ms: roundMs(t0),
         pre_filtered: true,
+        prefilter_detail: pre.detail,
+        prefilter_factor: null,
         logs: [],
       }
     }
-    if (isSmall === false) {
+    if (pre.isPrime === false) {
       return {
         algorithm: 'Miller-Rabin',
         n,
@@ -46,6 +48,8 @@ export function millerRabinTest(
         error_bound: '0',
         elapsed_ms: roundMs(t0),
         pre_filtered: true,
+        prefilter_detail: pre.detail,
+        prefilter_factor: pre.factor !== null ? pre.factor.toString() : null,
         logs: [],
       }
     }

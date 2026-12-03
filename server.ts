@@ -1,17 +1,18 @@
 import express, { type Request, type Response } from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runBenchmark } from './server/math/benchmark'
-import { analyzeCarmichael } from './server/math/carmichael'
-import { fermatTest } from './server/math/fermat'
-import { millerRabinTest } from './server/math/millerRabin'
-import { type AlgorithmName, type PrimalityResult, type RoundLog } from './server/math/models'
-import { bitLength, isPrimeDeterministic64 } from './server/math/numberTheory'
+import { type DetailedBenchmarkReport } from './server/math/benchmark'
+import { type AlgorithmName, type RoundLog } from './server/math/models'
 import { buildRoundTrace } from './server/math/roundExplainer'
-import { solovayStrassenTest } from './server/math/solovayStrassen'
+import { executeCheckPayload } from './server/math/service'
+import {
+  BoundedWorkerPool,
+  WorkerAbortedError,
+  WorkerBusyError,
+  WorkerTimeoutError,
+} from './server/workerRunner'
 
 const MAX_DIGITS = 2048
-const UINT64_LIMIT = 1n << 64n
 const VALID_ALGORITHMS = new Set<AlgorithmName>(['Fermat', 'Solovay-Strassen', 'Miller-Rabin'])
 const VALID_BENCH_BITS = new Set<number>([64, 128, 256, 512])
 
@@ -48,80 +49,58 @@ function parseIntRange(value: unknown, min: number, max: number, label: string):
   return value
 }
 
-function serializeResult(result: PrimalityResult) {
-  return {
-    algorithm: result.algorithm,
-    verdict: result.verdict,
-    is_prime: result.is_prime,
-    rounds_requested: result.rounds_requested,
-    rounds_run: result.rounds_run,
-    elapsed_ms: result.elapsed_ms,
-    error_bound: result.error_bound,
-    pre_filtered: result.pre_filtered,
-    logs: result.logs.map(log => ({
-      round_idx: log.round_idx,
-      witness_a: log.witness_a.toString(),
-      expression: log.expression,
-      computed_value: log.computed_value,
-      passed: log.passed,
-      note: log.note,
-    })),
-  }
+function attachRequestAbort(req: Request, res: Response): AbortController {
+  const controller = new AbortController()
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      controller.abort()
+    }
+  })
+  return controller
 }
 
-function inspectNumber(n: bigint, k: number) {
-  const results = [
-    serializeResult(fermatTest(n, k)),
-    serializeResult(solovayStrassenTest(n, k)),
-    serializeResult(millerRabinTest(n, k)),
-  ]
-  const provenComposite = results.some(r => !r.is_prime)
-  const reference = n < UINT64_LIMIT ? isPrimeDeterministic64(n) : null
-  let verdict: 'composite' | 'verified_prime' | 'probably_prime'
-  let explanation: string
-
-  if (provenComposite || reference === false) {
-    verdict = 'composite'
-    explanation = 'Murakkablik guvohi yoki deterministik etalon topildi.'
-  } else if (reference === true) {
-    verdict = 'verified_prime'
-    explanation = '64-bitli diapazonda deterministik etalon tublikni tasdiqladi.'
-  } else {
-    verdict = 'probably_prime'
-    explanation = "Raundlar sinovdan o'tdi; bu matematik tublik isboti emas."
+function handleApiError(res: Response, err: unknown) {
+  if (err instanceof ApiValidationError) {
+    return res.status(err.status).json({ detail: err.message })
   }
-
-  const nStr = n.toString()
-  return {
-    n: nStr,
-    bit_length: bitLength(n),
-    digit_length: nStr.length,
-    k,
-    verdict,
-    explanation,
-    algorithms: results,
+  if (err instanceof WorkerBusyError || err instanceof WorkerTimeoutError) {
+    return res.status(err.status).json({ detail: err.message })
   }
+  if (err instanceof WorkerAbortedError) {
+    return res.status(499).end()
+  }
+  return res.status(500).json({ detail: err instanceof Error ? err.message : 'Server xatosi' })
 }
 
 async function startServer() {
   const app = express()
+  const workerPool = new BoundedWorkerPool(2)
   app.use(express.json({ limit: '1mb' }))
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok', project: 'PrimeGuard', core: 'nodejs-bigint' })
   })
 
-  app.post('/api/check', (req: Request, res: Response) => {
+  app.post('/api/check', async (req: Request, res: Response) => {
+    const controller = attachRequestAbort(req, res)
     try {
       const body = req.body ?? {}
       const n = parseNumber(body.n)
       const k = body.k === undefined ? 20 : parseIntRange(body.k, 1, 64, 'Raundlar (k)')
-      res.json(inspectNumber(n, k))
-    } catch (err) {
-      if (err instanceof ApiValidationError) {
-        return res.status(err.status).json({ detail: err.message })
+      const nStr = n.toString()
+
+      // Keep small/fast checks instantaneous; offload heavy arbitrary-precision workloads to bounded worker
+      if (nStr.length > 64 || k > 24) {
+        const payload = await workerPool.run(
+          { type: 'check', n: nStr, k },
+          { timeoutMs: 15_000, signal: controller.signal },
+        )
+        return res.json(payload)
       }
-      return res.status(500).json({ detail: err instanceof Error ? err.message : 'Server xatosi' })
+
+      return res.json(executeCheckPayload(n, k))
+    } catch (err) {
+      return handleApiError(res, err)
     }
   })
 
@@ -132,6 +111,27 @@ async function startServer() {
       if (!VALID_ALGORITHMS.has(body.algorithm)) {
         throw new ApiValidationError(`Noma'lum algoritm: ${String(body.algorithm)}`)
       }
+
+      if (body.educational === true) {
+        const witness = parseNumber(body.witness_a)
+        const syntheticLog: RoundLog = {
+          round_idx: 1,
+          witness_a: witness,
+          expression: 'educational',
+          computed_value: '',
+          passed: false,
+          note: "O'quv namoyishi",
+        }
+        const trace = buildRoundTrace(body.algorithm, n, syntheticLog)
+        return res.json({
+          steps: trace.steps,
+          computed_pass: trace.computed_pass,
+          matches_log: true,
+          truncated: trace.truncated,
+          educational: true,
+        })
+      }
+
       const rawLog = body.log
       if (!rawLog || typeof rawLog !== 'object') {
         throw new ApiValidationError("Raund jurnali noto'g'ri.")
@@ -156,7 +156,10 @@ async function startServer() {
         note: rawLog.note,
       }
       const trace = buildRoundTrace(body.algorithm, n, log)
-      res.json(trace)
+      return res.json({
+        ...trace,
+        educational: false,
+      })
     } catch (err) {
       if (err instanceof ApiValidationError) {
         return res.status(err.status).json({ detail: err.message })
@@ -168,35 +171,24 @@ async function startServer() {
     }
   })
 
-  app.post('/api/carmichael', (req: Request, res: Response) => {
+  app.post('/api/carmichael', async (req: Request, res: Response) => {
+    const controller = attachRequestAbort(req, res)
     try {
       const body = req.body ?? {}
       const n = parseNumber(body.n, true)
       const k = body.k === undefined ? 20 : parseIntRange(body.k, 1, 64, 'Raundlar (k)')
-      const report = analyzeCarmichael(n, k)
-      res.json({
-        n: report.n.toString(),
-        is_carmichael: report.is_carmichael,
-        fermat_fooled: report.fermat_fooled,
-        factorization_complete: report.factorization_complete,
-        factors: report.factors,
-        factor_powers: report.factor_powers,
-        korselt_details: report.korselt_details,
-        algorithms: [
-          serializeResult(report.fermat),
-          serializeResult(report.solovay_strassen),
-          serializeResult(report.miller_rabin),
-        ],
-      })
+      const payload = await workerPool.run(
+        { type: 'carmichael', n: n.toString(), k },
+        { timeoutMs: 15_000, signal: controller.signal },
+      )
+      return res.json(payload)
     } catch (err) {
-      if (err instanceof ApiValidationError) {
-        return res.status(err.status).json({ detail: err.message })
-      }
-      return res.status(500).json({ detail: err instanceof Error ? err.message : 'Server xatosi' })
+      return handleApiError(res, err)
     }
   })
 
-  app.post('/api/benchmark', (req: Request, res: Response) => {
+  app.post('/api/benchmark', async (req: Request, res: Response) => {
+    const controller = attachRequestAbort(req, res)
     try {
       const body = req.body ?? {}
       const bitSizes: unknown = body.bit_sizes === undefined ? [64, 128, 256] : body.bit_sizes
@@ -214,14 +206,32 @@ async function startServer() {
       const k = body.k === undefined ? 20 : parseIntRange(body.k, 5, 64, 'Raundlar (k)')
       const trials = body.trials === undefined ? 10 : parseIntRange(body.trials, 3, 12, 'Takrorlashlar')
       const sortedBits = [...bitSizes].sort((a, b) => a - b)
-      const rows = runBenchmark(sortedBits, k, trials)
-      res.json({
-        rows,
-        config: { bit_sizes: bitSizes, k, trials },
+      const report = await workerPool.run<DetailedBenchmarkReport>(
+        { type: 'benchmark', bitSizes: sortedBits, k, trials },
+        { timeoutMs: 30_000, signal: controller.signal },
+      )
+      return res.json({
+        rows: report.rows,
+        candidates: report.candidates,
+        trials_log: report.trials_log,
+        config: {
+          bit_sizes: bitSizes,
+          k,
+          trials,
+          warmup_excluded: true,
+          runtime: 'nodejs-bigint',
+          timestamp_iso: new Date().toISOString(),
+        },
       })
     } catch (err) {
       if (err instanceof ApiValidationError) {
         return res.status(err.status).json({ detail: err.message })
+      }
+      if (err instanceof WorkerBusyError || err instanceof WorkerTimeoutError) {
+        return res.status(err.status).json({ detail: err.message })
+      }
+      if (err instanceof WorkerAbortedError) {
+        return res.status(499).end()
       }
       return res.status(422).json({ detail: err instanceof Error ? err.message : 'Benchmark xatosi' })
     }

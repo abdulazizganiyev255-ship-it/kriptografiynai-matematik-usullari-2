@@ -1,4 +1,10 @@
-import type { AlgorithmName, BenchmarkRow, TraceStep, Verdict } from './contracts'
+import type {
+  AlgorithmName,
+  BenchmarkRow,
+  BenchmarkTrialRecord,
+  TraceStep,
+  Verdict,
+} from './contracts'
 
 export const ALGO_LABELS: Record<AlgorithmName, string> = {
   Fermat: 'Ferma',
@@ -241,6 +247,60 @@ export function buildConcreteSubstitution(
   }
 }
 
+export interface MillerRabinResidueNode {
+  label: string
+  residue: string
+  stepIndex: number
+  status: TraceStep['status']
+  relation: 'one' | 'minus_one' | 'other'
+}
+
+export function extractMillerRabinResidueChain(
+  steps: TraceStep[],
+  nStr: string,
+): MillerRabinResidueNode[] {
+  let nMinusOne = ''
+  try {
+    if (/^[0-9]+$/.test(nStr)) {
+      nMinusOne = (BigInt(nStr) - 1n).toString()
+    }
+  } catch {
+    nMinusOne = ''
+  }
+
+  const nodes: MillerRabinResidueNode[] = []
+  steps.forEach((step, index) => {
+    if (step.title === 'Dastlabki qoldiq') {
+      const match = step.value.match(/^x0\s*=\s*(\d+)$/)
+      if (match) {
+        const residue = match[1]
+        nodes.push({
+          label: 'x₀',
+          residue,
+          stepIndex: index,
+          status: residue === '1' || residue === nMinusOne ? 'pass' : step.status,
+          relation: residue === '1' ? 'one' : residue === nMinusOne ? 'minus_one' : 'other',
+        })
+      }
+    } else if (step.title.startsWith('Kvadratlash: ')) {
+      const stepMatch = step.title.match(/(\d+)-qadam/)
+      const eqMatch = step.value.match(/=\s*(\d+)$/)
+      if (stepMatch && eqMatch) {
+        const residue = eqMatch[1]
+        nodes.push({
+          label: `x${stepMatch[1]}`,
+          residue,
+          stepIndex: index,
+          status: step.status,
+          relation: residue === '1' ? 'one' : residue === nMinusOne ? 'minus_one' : 'other',
+        })
+      }
+    }
+  })
+
+  return nodes
+}
+
 export function buildBenchmarkCsv(rows: BenchmarkRow[]): string {
   if (rows.length === 0) return ''
   const columns = Object.keys(rows[0]) as (keyof BenchmarkRow)[]
@@ -248,5 +308,26 @@ export function buildBenchmarkCsv(rows: BenchmarkRow[]): string {
   return [
     columns.join(','),
     ...rows.map(row => columns.map(name => encode(row[name])).join(',')),
+  ].join('\r\n')
+}
+
+export function buildBenchmarkTrialsCsv(trials: BenchmarkTrialRecord[]): string {
+  if (trials.length === 0) return ''
+  const columns: (keyof BenchmarkTrialRecord)[] = [
+    'bit_length',
+    'candidate_type',
+    'algorithm',
+    'trial_index',
+    'elapsed_ms',
+    'rounds_requested',
+    'rounds_run',
+    'verdict',
+    'error_bound',
+    'pre_filtered',
+  ]
+  const encode = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
+  return [
+    columns.join(','),
+    ...trials.map(entry => columns.map(name => encode(entry[name])).join(',')),
   ].join('\r\n')
 }

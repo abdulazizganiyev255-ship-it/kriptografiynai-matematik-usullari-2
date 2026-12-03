@@ -239,7 +239,7 @@ export function BenchmarkPage({ inheritedRounds }: BenchmarkPageProps) {
             onChangeCandidateType={setCandidateType}
             onChangeChartStyle={setChartStyle}
           />
-          <BenchmarkTable rows={data.rows} />
+          <BenchmarkTable report={data} />
         </>
       )}
     </div>

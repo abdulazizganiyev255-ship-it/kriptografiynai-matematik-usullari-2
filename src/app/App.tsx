@@ -1,21 +1,31 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Sidebar, type ApiHealthState, type AppPage } from '../components/layout/Sidebar'
 import { TopBar } from '../components/layout/TopBar'
 import type { CheckResponse } from '../domain/contracts'
-import { MAX_ROUNDS, MIN_ROUNDS } from '../domain/validation'
+import {
+  MAX_ROUNDS,
+  MIN_ROUNDS,
+  normalizeIntegerInput,
+  validateIntegerString,
+  validateRoundCount,
+} from '../domain/validation'
 import { BenchmarkPage } from '../pages/BenchmarkPage'
 import { PrimalityPage } from '../pages/PrimalityPage'
-import { api } from '../services/api'
-
-const DEFAULT_CANDIDATE = '170141183460469231731687303715884105727'
+import { api, ApiClientError } from '../services/api'
 
 export default function App() {
   const [page, setPage] = useState<AppPage>('check')
   const [mobileMenu, setMobileMenu] = useState(false)
-  const [candidate, setCandidate] = useState(DEFAULT_CANDIDATE)
+  const [candidate, setCandidate] = useState('')
   const [roundsText, setRoundsText] = useState('20')
   const [result, setResult] = useState<CheckResponse | null>(null)
+  const [checkBusy, setCheckBusy] = useState(false)
+  const [checkError, setCheckError] = useState('')
   const [health, setHealth] = useState<ApiHealthState>('checking')
+
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null)
+  const activeCheckControllerRef = useRef<AbortController | null>(null)
+  const checkSeqRef = useRef(0)
 
   const checkHealth = useCallback(() => {
     setHealth('checking')
@@ -32,12 +42,80 @@ export default function App() {
 
   useEffect(() => checkHealth(), [checkHealth])
 
-  function handleSelectPreset(presetValue: string) {
-    setCandidate(presetValue)
-    setResult(null)
-    setPage('check')
-    setMobileMenu(false)
-  }
+  const abortActiveCheck = useCallback(() => {
+    activeCheckControllerRef.current?.abort()
+    activeCheckControllerRef.current = null
+    checkSeqRef.current += 1
+    setCheckBusy(false)
+  }, [])
+
+  useEffect(() => abortActiveCheck, [abortActiveCheck])
+
+  const runCheck = useCallback(
+    async (rawCandidate: string, rawRounds: string) => {
+      const numErr = validateIntegerString(rawCandidate)
+      if (numErr) {
+        setCheckError(numErr)
+        return
+      }
+      const roundErr = validateRoundCount(rawRounds, MIN_ROUNDS, MAX_ROUNDS)
+      if (roundErr) {
+        setCheckError(roundErr)
+        return
+      }
+
+      abortActiveCheck()
+      const controller = new AbortController()
+      activeCheckControllerRef.current = controller
+      const seq = checkSeqRef.current
+
+      setCheckBusy(true)
+      setCheckError('')
+
+      try {
+        const normalized = normalizeIntegerInput(rawCandidate)
+        const response = await api.check(normalized, Number(rawRounds), controller.signal)
+        if (seq !== checkSeqRef.current) return
+        setResult(response)
+        setHealth('online')
+      } catch (problem) {
+        if (problem instanceof DOMException && problem.name === 'AbortError') return
+        if (seq !== checkSeqRef.current) return
+        setCheckError(problem instanceof Error ? problem.message : 'Tekshirish xatosi')
+        if (problem instanceof ApiClientError && problem.kind === 'network') {
+          setHealth('offline')
+        }
+      } finally {
+        if (seq === checkSeqRef.current) {
+          setCheckBusy(false)
+        }
+      }
+    },
+    [abortActiveCheck],
+  )
+
+  const handleSelectPage = useCallback(
+    (nextPage: AppPage) => {
+      if (nextPage !== page) {
+        abortActiveCheck()
+      }
+      setPage(nextPage)
+      setMobileMenu(false)
+    },
+    [abortActiveCheck, page],
+  )
+
+  const handleSelectPreset = useCallback(
+    (presetValue: string) => {
+      abortActiveCheck()
+      setCheckError('')
+      setCandidate(presetValue)
+      setResult(null)
+      setPage('check')
+      setMobileMenu(false)
+    },
+    [abortActiveCheck],
+  )
 
   const parsedRounds = Number(roundsText)
   const safeRounds =
@@ -51,29 +129,38 @@ export default function App() {
         page={page}
         mobileOpen={mobileMenu}
         health={health}
-        onSelectPage={nextPage => {
-          setPage(nextPage)
-          setMobileMenu(false)
-        }}
-        onSelectPreset={handleSelectPreset}
+        restoreFocusRef={menuButtonRef}
+        onSelectPage={handleSelectPage}
         onRetryHealth={checkHealth}
         onCloseMobile={() => setMobileMenu(false)}
       />
 
       <div className="main-pane">
-        <TopBar page={page} onOpenMobile={() => setMobileMenu(true)} />
+        <TopBar
+          page={page}
+          mobileOpen={mobileMenu}
+          menuButtonRef={menuButtonRef}
+          onOpenMobile={() => setMobileMenu(true)}
+        />
 
         {page === 'check' ? (
           <PrimalityPage
             candidate={candidate}
             roundsText={roundsText}
             result={result}
-            onChangeCandidate={setCandidate}
-            onChangeRoundsText={setRoundsText}
+            busy={checkBusy}
+            error={checkError}
+            onChangeCandidate={next => {
+              setCandidate(next)
+              if (checkError) setCheckError('')
+            }}
+            onChangeRoundsText={next => {
+              setRoundsText(next)
+              if (checkError) setCheckError('')
+            }}
             onSelectPreset={handleSelectPreset}
-            onResultChange={setResult}
-            onApiStatusChange={online => setHealth(online ? 'online' : 'offline')}
-            onOpenBenchmark={() => setPage('compare')}
+            onSubmitCheck={() => void runCheck(candidate, roundsText)}
+            onOpenBenchmark={() => handleSelectPage('compare')}
           />
         ) : (
           <BenchmarkPage inheritedRounds={safeRounds} />

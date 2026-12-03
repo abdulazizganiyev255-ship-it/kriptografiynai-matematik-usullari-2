@@ -25,6 +25,33 @@ export interface BenchmarkRow {
   Max_Rounds_Run: number
 }
 
+export interface BenchmarkCandidateRecord {
+  bit_length: number
+  candidate_type: string
+  value: string
+  bit_length_actual: number
+  digit_length: number
+}
+
+export interface BenchmarkTrialRecord {
+  bit_length: number
+  candidate_type: string
+  algorithm: AlgorithmName
+  trial_index: number
+  elapsed_ms: number
+  rounds_requested: number
+  rounds_run: number
+  verdict: string
+  error_bound: string
+  pre_filtered: boolean
+}
+
+export interface DetailedBenchmarkReport {
+  rows: BenchmarkRow[]
+  candidates: BenchmarkCandidateRecord[]
+  trials_log: BenchmarkTrialRecord[]
+}
+
 const ALGORITHMS: readonly [AlgorithmName, (n: bigint, k: number, skip: boolean) => PrimalityResult][] = [
   ['Fermat', (n, k, skip) => fermatTest(n, k, skip)],
   ['Solovay-Strassen', (n, k, skip) => solovayStrassenTest(n, k, skip)],
@@ -63,11 +90,11 @@ function pstdev(values: number[]): number {
   return Math.sqrt(variance)
 }
 
-export function runBenchmark(
+export function runBenchmarkDetailed(
   bitSizes: number[] = [64, 128, 256, 512, 1024, 2048],
   k = 20,
   trials = 3,
-): BenchmarkRow[] {
+): DetailedBenchmarkReport {
   if (
     !Array.isArray(bitSizes) ||
     bitSizes.length === 0 ||
@@ -86,6 +113,8 @@ export function runBenchmark(
   }
 
   const rows: BenchmarkRow[] = []
+  const candidatesLog: BenchmarkCandidateRecord[] = []
+  const trialsLog: BenchmarkTrialRecord[] = []
   const genK = Math.max(k, 20)
 
   for (const bits of bitSizes) {
@@ -98,6 +127,15 @@ export function runBenchmark(
     ]
 
     for (const [candidateType, candidate] of candidates) {
+      const candidateStr = candidate.toString()
+      candidatesLog.push({
+        bit_length: bits,
+        candidate_type: candidateType,
+        value: candidateStr,
+        bit_length_actual: bitLength(candidate),
+        digit_length: candidateStr.length,
+      })
+
       for (const [algorithmName, algorithm] of ALGORITHMS) {
         algorithm(candidate, k, true) // warm-up, not timed
 
@@ -109,10 +147,26 @@ export function runBenchmark(
         for (let t = 0; t < trials; t++) {
           const started = performance.now()
           const result = algorithm(candidate, k, true)
-          samples.push(performance.now() - started)
+          const elapsed = performance.now() - started
+          const roundedElapsed = Number(elapsed.toFixed(4))
+
+          samples.push(elapsed)
           verdicts.push(result.verdict)
           roundsRun.push(result.rounds_run)
           bounds.push(result.error_bound)
+
+          trialsLog.push({
+            bit_length: bits,
+            candidate_type: candidateType,
+            algorithm: algorithmName,
+            trial_index: t + 1,
+            elapsed_ms: roundedElapsed,
+            rounds_requested: result.rounds_requested,
+            rounds_run: result.rounds_run,
+            verdict: result.verdict,
+            error_bound: result.error_bound,
+            pre_filtered: result.pre_filtered,
+          })
         }
 
         const stableVerdict = new Set(verdicts).size === 1
@@ -141,5 +195,17 @@ export function runBenchmark(
     }
   }
 
-  return rows
+  return {
+    rows,
+    candidates: candidatesLog,
+    trials_log: trialsLog,
+  }
+}
+
+export function runBenchmark(
+  bitSizes: number[] = [64, 128, 256, 512, 1024, 2048],
+  k = 20,
+  trials = 3,
+): BenchmarkRow[] {
+  return runBenchmarkDetailed(bitSizes, k, trials).rows
 }

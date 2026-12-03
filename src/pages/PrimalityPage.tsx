@@ -1,7 +1,8 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { BookOpen } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
+import { BookOpen, Play } from 'lucide-react'
 import { InlineNotice } from '../components/feedback/InlineNotice'
 import type { CheckResponse } from '../domain/contracts'
+import { smallNumber } from '../domain/mathFormat'
 import {
   MAX_ROUNDS,
   MIN_ROUNDS,
@@ -16,17 +17,19 @@ import { RuntimeChart } from '../features/primality/RuntimeChart'
 import { VerdictBanner } from '../features/primality/VerdictBanner'
 import { ProbabilityExplorer } from '../features/probability/ProbabilityExplorer'
 import { RoundExplorer } from '../features/round-explorer/RoundExplorer'
-import { api, ApiClientError } from '../services/api'
+
+type ResultDetailView = 'math' | 'algorithms' | 'probability'
 
 interface PrimalityPageProps {
   candidate: string
   roundsText: string
   result: CheckResponse | null
+  busy: boolean
+  error: string
   onChangeCandidate: (next: string) => void
   onChangeRoundsText: (next: string) => void
   onSelectPreset: (presetValue: string) => void
-  onResultChange: (next: CheckResponse | null) => void
-  onApiStatusChange: (online: boolean) => void
+  onSubmitCheck: () => void
   onOpenBenchmark: () => void
 }
 
@@ -34,29 +37,30 @@ export function PrimalityPage({
   candidate,
   roundsText,
   result,
+  busy,
+  error,
   onChangeCandidate,
   onChangeRoundsText,
   onSelectPreset,
-  onResultChange,
-  onApiStatusChange,
+  onSubmitCheck,
   onOpenBenchmark,
 }: PrimalityPageProps) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const activeControllerRef = useRef<AbortController | null>(null)
-  const requestSeqRef = useRef(0)
-
-  useEffect(() => {
-    return () => {
-      activeControllerRef.current?.abort()
-    }
-  }, [])
+  const [detailView, setDetailView] = useState<ResultDetailView>('math')
 
   const parsedRounds = Number(roundsText)
   const safeRounds =
     Number.isInteger(parsedRounds) && parsedRounds >= MIN_ROUNDS && parsedRounds <= MAX_ROUNDS
       ? parsedRounds
       : 20
+
+  const normalizedCandidate = normalizeIntegerInput(candidate)
+  const isStaleResult = Boolean(
+    result && (normalizedCandidate !== result.n || roundsText.trim() !== String(result.k)),
+  )
+  const canQuickRecheck =
+    !busy &&
+    !validateIntegerString(candidate) &&
+    !validateRoundCount(roundsText, MIN_ROUNDS, MAX_ROUNDS)
 
   function getScrollBehavior(): ScrollBehavior {
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -75,62 +79,22 @@ export function PrimalityPage({
   }
 
   function handleScrollToExplorer() {
-    const explorer = document.getElementById('round-explorer')
-    if (explorer) {
-      explorer.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' })
-    }
+    setDetailView('math')
+    window.requestAnimationFrame(() => {
+      const explorer = document.getElementById('round-explorer')
+      if (explorer) {
+        explorer.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' })
+      }
+    })
   }
 
-  async function handleCheck(event: FormEvent<HTMLFormElement>) {
+  function handleCheck(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    const numErr = validateIntegerString(candidate)
-    if (numErr) {
-      setError(numErr)
-      return
-    }
-    const roundErr = validateRoundCount(roundsText, MIN_ROUNDS, MAX_ROUNDS)
-    if (roundErr) {
-      setError(roundErr)
-      return
-    }
-
-    activeControllerRef.current?.abort()
-    const controller = new AbortController()
-    activeControllerRef.current = controller
-    const seq = ++requestSeqRef.current
-
-    setBusy(true)
-    setError('')
-    onResultChange(null)
-
-    try {
-      const normalized = normalizeIntegerInput(candidate)
-      const response = await api.check(normalized, Number(roundsText), controller.signal)
-      if (seq !== requestSeqRef.current) return
-      onResultChange(response)
-      onApiStatusChange(true)
-    } catch (problem) {
-      if (problem instanceof DOMException && problem.name === 'AbortError') return
-      if (seq !== requestSeqRef.current) return
-      setError(problem instanceof Error ? problem.message : 'Tekshirish xatosi')
-      if (problem instanceof ApiClientError && problem.kind === 'network') {
-        onApiStatusChange(false)
-      }
-    } finally {
-      if (seq === requestSeqRef.current) {
-        setBusy(false)
-      }
-    }
+    onSubmitCheck()
   }
 
-  function handlePresetSelect(presetValue: string) {
-    activeControllerRef.current?.abort()
-    requestSeqRef.current += 1
-    setBusy(false)
-    setError('')
-    onSelectPreset(presetValue)
-  }
+  const activePreCheckView: 'math' | 'probability' =
+    detailView === 'probability' ? 'probability' : 'math'
 
   return (
     <div className="workspace workspace-stack">
@@ -152,15 +116,9 @@ export function PrimalityPage({
         value={candidate}
         roundsText={roundsText}
         busy={busy}
-        onChangeValue={val => {
-          onChangeCandidate(val)
-          if (error) setError('')
-        }}
-        onChangeRoundsText={val => {
-          onChangeRoundsText(val)
-          if (error) setError('')
-        }}
-        onSelectPreset={handlePresetSelect}
+        onChangeValue={onChangeCandidate}
+        onChangeRoundsText={onChangeRoundsText}
+        onSelectPreset={onSelectPreset}
         onSubmit={handleCheck}
       />
 
@@ -170,7 +128,9 @@ export function PrimalityPage({
         <section className="loading-panel pg-enter" role="status" aria-live="polite">
           <div className="loading-panel-head">
             <span>Algoritmlar ishga tushirilmoqda…</span>
-            <span className="loading-panel-sub">Ferma, Solovay–Strassen va Miller–Rabin ({safeRounds} raund)</span>
+            <span className="loading-panel-sub">
+              Ferma, Solovay–Strassen va Miller–Rabin ({safeRounds} raund)
+            </span>
           </div>
           <div className="loading-bar-track" aria-hidden="true">
             <div className="loading-bar-runner" />
@@ -179,23 +139,59 @@ export function PrimalityPage({
       )}
 
       {!result && !busy && (
-        <section className="ready-guide" aria-label="Tekshirish tartibi">
-          <div className="ready-step">
-            <span className="ready-step-num">01</span>
-            <strong>Sonni kiriting</strong>
-            <span>Natural son (n ≥ 2) kiriting yoki tezkor namunalardan birini tanlang.</span>
+        <>
+          <section className="ready-guide" aria-label="Tekshirish tartibi">
+            <div className="ready-step">
+              <span className="ready-step-num">01</span>
+              <strong>Sonni kiriting</strong>
+              <span>Natural son (n ≥ 2) kiriting yoki tezkor namunalardan birini tanlang.</span>
+            </div>
+            <div className="ready-step">
+              <span className="ready-step-num">02</span>
+              <strong>Raundlar sonini tanlang</strong>
+              <span>Ehtimoliy aniqlik uchun raundlar sonini (tavsiya: 20) belgilang.</span>
+            </div>
+            <div className="ready-step">
+              <span className="ready-step-num">03</span>
+              <strong>Dalillarni ko‘ring</strong>
+              <span>Yakuniy xulosa, uch algoritm qiyosi va haqiqiy raund qadamlarini tekshiring.</span>
+            </div>
+          </section>
+
+          <div className="layer-divider" aria-hidden="true">
+            <span>02 · O‘quv rejimi va nazariy tadqiqot</span>
           </div>
-          <div className="ready-step">
-            <span className="ready-step-num">02</span>
-            <strong>Raundlar sonini tanlang</strong>
-            <span>Ehtimoliy aniqlik uchun raundlar sonini (tavsiya: 20) belgilang.</span>
+
+          <div className="detail-tabs" role="tablist" aria-label="Boshlang‘ich tadqiqot bo‘limlari">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePreCheckView === 'math'}
+              className={`detail-tab-btn ${activePreCheckView === 'math' ? 'active' : ''}`}
+              onClick={() => setDetailView('math')}
+            >
+              Matematik asos (O‘quv rejimi)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePreCheckView === 'probability'}
+              className={`detail-tab-btn ${activePreCheckView === 'probability' ? 'active' : ''}`}
+              onClick={() => setDetailView('probability')}
+            >
+              Nazariy ehtimollik va Karmaykl
+            </button>
           </div>
-          <div className="ready-step">
-            <span className="ready-step-num">03</span>
-            <strong>Dalillarni ko‘ring</strong>
-            <span>Yakuniy xulosa, uch algoritm qiyosi va haqiqiy raund qadamlarini tekshiring.</span>
-          </div>
-        </section>
+
+          {activePreCheckView === 'math' ? (
+            <RoundExplorer key="educational-only" data={null} />
+          ) : (
+            <div className="observatory-stack">
+              <ProbabilityExplorer initialK={safeRounds} />
+              <CarmichaelSection rounds={safeRounds} />
+            </div>
+          )}
+        </>
       )}
 
       {result && (
@@ -204,29 +200,78 @@ export function PrimalityPage({
             <span>02 · Natijani tushunish</span>
           </div>
 
+          {isStaleResult && !busy && (
+            <div className="stale-result-bar" role="status" aria-live="polite">
+              <InlineNotice
+                variant="warning"
+                message={`Kiritish maydonidagi qiymatlar o‘zgartirildi. Quyida avvalgi tekshiruv natijasi ko‘rsatilmoqda: n = ${smallNumber(result.n, 10)}, k = ${result.k}.`}
+              />
+              {canQuickRecheck && (
+                <button type="button" className="btn-secondary" onClick={onSubmitCheck}>
+                  <Play size={14} aria-hidden="true" />
+                  Joriy qiymatni tekshirish
+                </button>
+              )}
+            </div>
+          )}
+
           <VerdictBanner
             result={result}
+            staleNotice={isStaleResult}
             onNewCheck={handleNewCheck}
             onScrollToExplorer={handleScrollToExplorer}
             onOpenBenchmark={onOpenBenchmark}
           />
 
-          <AlgorithmComparison results={result.algorithms} />
-
-          <div className="observatory-stack">
-            <RoundExplorer key={`${result.n}:${result.k}`} data={result} />
-            <RuntimeChart results={result.algorithms} />
+          <div className="detail-tabs" role="tablist" aria-label="Natija tafsilotlari bo‘limlari">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={detailView === 'math'}
+              className={`detail-tab-btn ${detailView === 'math' ? 'active' : ''}`}
+              onClick={() => setDetailView('math')}
+            >
+              Matematik asos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={detailView === 'algorithms'}
+              className={`detail-tab-btn ${detailView === 'algorithms' ? 'active' : ''}`}
+              onClick={() => setDetailView('algorithms')}
+            >
+              Algoritmlar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={detailView === 'probability'}
+              className={`detail-tab-btn ${detailView === 'probability' ? 'active' : ''}`}
+              onClick={() => setDetailView('probability')}
+            >
+              Nazariy ehtimollik
+            </button>
           </div>
+
+          {detailView === 'math' && (
+            <RoundExplorer key={`${result.n}:${result.k}`} data={result} />
+          )}
+
+          {detailView === 'algorithms' && (
+            <div className="observatory-stack">
+              <AlgorithmComparison results={result.algorithms} />
+              <RuntimeChart results={result.algorithms} />
+            </div>
+          )}
+
+          {detailView === 'probability' && (
+            <div className="observatory-stack">
+              <ProbabilityExplorer initialK={safeRounds} />
+              <CarmichaelSection rounds={safeRounds} />
+            </div>
+          )}
         </>
       )}
-
-      <div className="layer-divider" aria-hidden="true">
-        <span>03 · Nazariy tadqiqot va tajribalar</span>
-      </div>
-
-      <ProbabilityExplorer initialK={safeRounds} />
-
-      <CarmichaelSection rounds={safeRounds} />
 
       <footer className="app-footer">
         <BookOpen size={15} aria-hidden="true" />

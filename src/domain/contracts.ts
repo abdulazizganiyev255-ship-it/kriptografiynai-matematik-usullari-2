@@ -19,6 +19,8 @@ export interface AlgorithmResult {
   elapsed_ms: number
   error_bound: string
   pre_filtered: boolean
+  prefilter_detail?: string | null
+  prefilter_factor?: string | null
   logs: RoundLog[]
 }
 
@@ -51,6 +53,7 @@ export interface TraceResponse {
   matches_log: boolean
   computed_pass: boolean
   truncated: boolean
+  educational?: boolean
 }
 
 export interface CarmichaelResponse {
@@ -83,12 +86,38 @@ export interface BenchmarkRow {
   Max_Rounds_Run: number
 }
 
+export interface BenchmarkCandidateRecord {
+  bit_length: number
+  candidate_type: string
+  value: string
+  bit_length_actual: number
+  digit_length: number
+}
+
+export interface BenchmarkTrialRecord {
+  bit_length: number
+  candidate_type: string
+  algorithm: AlgorithmName
+  trial_index: number
+  elapsed_ms: number
+  rounds_requested: number
+  rounds_run: number
+  verdict: string
+  error_bound: string
+  pre_filtered: boolean
+}
+
 export interface BenchmarkResponse {
   rows: BenchmarkRow[]
+  candidates: BenchmarkCandidateRecord[]
+  trials_log: BenchmarkTrialRecord[]
   config: {
     bit_sizes: number[]
     k: number
     trials: number
+    warmup_excluded?: boolean
+    runtime?: string
+    timestamp_iso?: string
   }
 }
 
