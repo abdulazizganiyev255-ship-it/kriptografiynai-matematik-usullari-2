@@ -2,7 +2,11 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "Bundler",
@@ -14,5 +18,11 @@
     "strict": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "server", "server.ts", "vite.config.ts"]
+  "include": [
+    "src",
+    "server",
+    "server.ts",
+    "vite.config.ts",
+    "api"
+  ]
 }

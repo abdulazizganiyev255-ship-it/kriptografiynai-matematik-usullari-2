@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "functions": {
+    "api/[...path].ts": {
+      "includeFiles": "server/generated/mathWorker.cjs",
+      "maxDuration": 60
+    }
+  }
+}

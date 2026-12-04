@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { MathWorkerTask } from './mathWorker'
@@ -67,7 +68,20 @@ export class BoundedWorkerPool {
           process.exit(1);
         });
       `
-      const worker = new Worker(bootstrap, { eval: true })
+      const bundledWorker = path.resolve(process.cwd(), 'server/generated/mathWorker.cjs')
+      let worker: Worker
+      try {
+        if (process.env.VERCEL && !existsSync(bundledWorker)) {
+          throw new Error('Production math worker bundle is missing')
+        }
+        worker = existsSync(bundledWorker)
+          ? new Worker(bundledWorker)
+          : new Worker(bootstrap, { eval: true })
+      } catch (error) {
+        this.active = Math.max(0, this.active - 1)
+        reject(error)
+        return
+      }
 
       const cleanup = () => {
         if (timer) clearTimeout(timer)
