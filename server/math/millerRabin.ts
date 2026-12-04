@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
-import { type PrimalityResult, type RoundLog } from './models'
-import { bitLength, gcd, inspectSmallPrimes, modPow } from './numberTheory'
-import { drawWitness, validateInputs } from './witness'
+import { type PrimalityResult, type RoundLog } from './models.js'
+import { bitLength, gcd, inspectSmallPrimes, modPow } from './numberTheory.js'
+import { drawWitness, validateInputs } from './witness.js'
 
 function roundMs(started: number): number {
   return Number((performance.now() - started).toFixed(4))

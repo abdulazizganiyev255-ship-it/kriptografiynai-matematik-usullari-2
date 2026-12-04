@@ -1,9 +1,9 @@
-import { analyzeCarmichael } from './carmichael'
-import { fermatTest } from './fermat'
-import { millerRabinTest } from './millerRabin'
-import { type PrimalityResult } from './models'
-import { bitLength, isPrimeDeterministic64 } from './numberTheory'
-import { solovayStrassenTest } from './solovayStrassen'
+import { analyzeCarmichael } from './carmichael.js'
+import { fermatTest } from './fermat.js'
+import { millerRabinTest } from './millerRabin.js'
+import { type PrimalityResult } from './models.js'
+import { bitLength, isPrimeDeterministic64 } from './numberTheory.js'
+import { solovayStrassenTest } from './solovayStrassen.js'
 
 const UINT64_LIMIT = 1n << 64n
 

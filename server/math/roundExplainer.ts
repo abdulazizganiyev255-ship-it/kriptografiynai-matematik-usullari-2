@@ -1,5 +1,5 @@
-import { type AlgorithmName, type RoundLog } from './models'
-import { gcd, jacobiSymbol, modPow } from './numberTheory'
+import { type AlgorithmName, type RoundLog } from './models.js'
+import { gcd, jacobiSymbol, modPow } from './numberTheory.js'
 
 const MAX_VISIBLE_SQUARES = 128
 const ALGORITHMS: readonly AlgorithmName[] = ['Fermat', 'Solovay-Strassen', 'Miller-Rabin']

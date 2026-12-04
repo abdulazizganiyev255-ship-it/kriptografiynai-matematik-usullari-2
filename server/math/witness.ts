@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { bitLength, gcd } from './numberTheory'
+import { bitLength, gcd } from './numberTheory.js'
 
 export const MAX_ROUNDS = 4096
 

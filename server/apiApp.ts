@@ -1,14 +1,14 @@
 import express, { type Request, type Response } from 'express'
-import { type DetailedBenchmarkReport } from './math/benchmark'
-import { type AlgorithmName, type RoundLog } from './math/models'
-import { buildRoundTrace } from './math/roundExplainer'
-import { executeCheckPayload } from './math/service'
+import { type DetailedBenchmarkReport } from './math/benchmark.js'
+import { type AlgorithmName, type RoundLog } from './math/models.js'
+import { buildRoundTrace } from './math/roundExplainer.js'
+import { executeCheckPayload } from './math/service.js'
 import {
   BoundedWorkerPool,
   WorkerAbortedError,
   WorkerBusyError,
   WorkerTimeoutError,
-} from './workerRunner'
+} from './workerRunner.js'
 
 const MAX_DIGITS = 2048
 const VALID_ALGORITHMS = new Set<AlgorithmName>(['Fermat', 'Solovay-Strassen', 'Miller-Rabin'])

@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
-import { millerRabinTest } from './millerRabin'
-import { SMALL_PRIMES } from './numberTheory'
-import { MAX_ROUNDS, randBits } from './witness'
+import { millerRabinTest } from './millerRabin.js'
+import { SMALL_PRIMES } from './numberTheory.js'
+import { MAX_ROUNDS, randBits } from './witness.js'
 
 export const MAX_GENERATOR_BITS = 4096
 export const MAX_GENERATION_ATTEMPTS = 1_000_000

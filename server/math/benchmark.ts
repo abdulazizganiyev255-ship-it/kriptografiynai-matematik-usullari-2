@@ -1,10 +1,10 @@
 import { performance } from 'node:perf_hooks'
-import { fermatTest } from './fermat'
-import { millerRabinTest } from './millerRabin'
-import { type AlgorithmName, type PrimalityResult } from './models'
-import { bitLength } from './numberTheory'
-import { generatePrime } from './primeGenerator'
-import { solovayStrassenTest } from './solovayStrassen'
+import { fermatTest } from './fermat.js'
+import { millerRabinTest } from './millerRabin.js'
+import { type AlgorithmName, type PrimalityResult } from './models.js'
+import { bitLength } from './numberTheory.js'
+import { generatePrime } from './primeGenerator.js'
+import { solovayStrassenTest } from './solovayStrassen.js'
 
 export interface BenchmarkRow {
   Bit_Length: number

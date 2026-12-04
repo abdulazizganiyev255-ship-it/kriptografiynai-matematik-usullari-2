@@ -1,6 +1,6 @@
 import { parentPort } from 'node:worker_threads'
-import { runBenchmarkDetailed } from './math/benchmark'
-import { executeCarmichaelPayload, executeCheckPayload } from './math/service'
+import { runBenchmarkDetailed } from './math/benchmark.js'
+import { executeCarmichaelPayload, executeCheckPayload } from './math/service.js'
 
 export type MathWorkerTask =
   | { type: 'check'; n: string; k: number }

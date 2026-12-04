@@ -2,7 +2,7 @@ import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import type { MathWorkerTask } from './mathWorker'
+import type { MathWorkerTask } from './mathWorker.js'
 
 export class WorkerBusyError extends Error {
   status = 503

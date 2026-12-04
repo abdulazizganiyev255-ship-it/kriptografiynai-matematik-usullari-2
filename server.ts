@@ -1,7 +1,7 @@
 import express, { type Request, type Response } from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createApiApp } from './server/apiApp'
+import { createApiApp } from './server/apiApp.js'
 
 async function startServer() {
   const app = createApiApp()

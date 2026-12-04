@@ -1,7 +1,7 @@
-import { fermatTest } from './fermat'
-import { millerRabinTest } from './millerRabin'
-import { type PrimalityResult } from './models'
-import { solovayStrassenTest } from './solovayStrassen'
+import { fermatTest } from './fermat.js'
+import { millerRabinTest } from './millerRabin.js'
+import { type PrimalityResult } from './models.js'
+import { solovayStrassenTest } from './solovayStrassen.js'
 
 export const CARMICHAEL_NUMBERS: number[] = [
   561, 1105, 1729, 2465, 2821, 6601, 8911, 10585,
